@@ -1,6 +1,6 @@
 {
   "name": "react-native-auto",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Set up React Native for Android on Windows, macOS or Linux with one command, check it with doctor, and create your app",
   "keywords": [
     "react-native",
