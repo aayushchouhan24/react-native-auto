@@ -23,11 +23,13 @@ function hasEntries(folder, pattern = /./) {
 
 // Runs a tool, because a damaged one can still have all its files.
 function output(file, args) {
+    // avdmanager would look for virtual devices in XDG_CONFIG_HOME, but the emulator does not.
+    const options = { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: undefined } }
     // Node refuses to start .bat files without a shell.
     const batch = file.endsWith('.bat')
     const result = batch
-        ? spawnSync(`"${file}" ${args.join(' ')}`, { shell: true, encoding: 'utf8' })
-        : spawnSync(file, args, { encoding: 'utf8' })
+        ? spawnSync(`"${file}" ${args.join(' ')}`, { ...options, shell: true })
+        : spawnSync(file, args, options)
     return { ok: result.status === 0, text: `${result.stdout || ''}${result.stderr || ''}` }
 }
 

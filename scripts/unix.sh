@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# avdmanager would save virtual devices in this folder, where the emulator does not look.
+unset XDG_CONFIG_HOME
+
 tools_major=20
 linux_jdk="$HOME/.local/share/jdk-17"
 shell_name="$(basename "${SHELL:-bash}")"
