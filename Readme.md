@@ -1,11 +1,11 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/aayushchouhan24/react-native-auto/main/docs/banner.png" alt="react-native-auto: set up a complete React Native environment in one command" width="100%">
-</p>
-
 # React Native Auto - React Native Environment Setup Script
 
 
 **react-native-auto** is an easy-to-use command-line tool that automates the setup of a React Native development environment on Windows, macOS and Linux. It runs the appropriate React Native setup script based on your operating system, ensuring you have everything ready for mobile app development.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/aayushchouhan24/react-native-auto/main/docs/banner.png" alt="react-native-auto: set up a complete React Native environment in one command" width="100%">
+</p>
 
 ## ✨ Features
 
