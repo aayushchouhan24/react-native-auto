@@ -27,8 +27,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 
@@ -53,9 +53,13 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/lib/jvm/*17* /Library/Java/JavaVirtualMachines/*17* "$HOME/Library/Android" "$HOME/Android"
           if [ "$RUNNER_OS" = macOS ]; then echo "SHELL=/bin/zsh" >> "$GITHUB_ENV"; else echo "SHELL=/bin/bash" >> "$GITHUB_ENV"; fi
 
-      - name: Allow the emulator to use KVM
+      # A desktop Linux already has these libraries. The runners are servers.
+      - name: Prepare Linux for the emulator
         if: runner.os == 'Linux'
-        run: sudo chmod 666 /dev/kvm
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0 libgl1 libnss3 libxkbfile1 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxtst6 libasound2t64 libxcb-cursor0
 
       - name: Install the CLI from its npm package
         run: npm install --global "./$(npm pack --silent)"

@@ -74,6 +74,19 @@ function Install-Packages([string[]]$Packages) {
     if ($LASTEXITCODE -ne 0) { throw 'Android SDK package install failed. Close Android Studio and running emulators, check your disk space and internet or proxy, then run this again.' }
 }
 
+function Approve-Licenses {
+    # A pipe from PowerShell adds hidden bytes before the first answer in UTF-8 consoles, so cmd.exe reads a file instead.
+    $answers = [IO.Path]::GetTempFileName()
+    try {
+        [IO.File]::WriteAllText($answers, "y`r`n" * 100)
+        # Variables keep paths with spaces or symbols safe inside the command.
+        $env:RN_AUTO_TOOL = "$toolsDir\bin\sdkmanager.bat"
+        $env:RN_AUTO_ANSWERS = $answers
+        & "$env:SystemRoot\System32\cmd.exe" /d /c '"%RN_AUTO_TOOL%" --licenses < "%RN_AUTO_ANSWERS%"' | Out-Null
+    } finally { Remove-Item $answers -Force }
+    if (-not (Test-Path "$sdk\licenses\android-sdk-license")) { throw "Could not accept the Android SDK licenses. Run this, then try again: $toolsDir\bin\sdkmanager.bat --licenses" }
+}
+
 function Add-UserPath([string[]]$Entries) {
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
     # Read unexpanded so existing entries such as %USERPROFILE%\bin survive.
@@ -145,7 +158,7 @@ $env:ANDROID_HOME = $sdk
 $env:Path = ($paths -join ';') + ";$env:Path"
 
 Write-Host "`n[3/4] Android SDK packages"
-@('y') * 100 | & "$toolsDir\bin\sdkmanager.bat" --licenses | Out-Null
+Approve-Licenses
 $packages = @($platform, $buildTools, 'platform-tools')
 if (-not $arm) { $packages += 'emulator', $systemImage }
 Install-Packages $packages

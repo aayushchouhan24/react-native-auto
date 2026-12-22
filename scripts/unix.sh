@@ -121,7 +121,11 @@ install_mac_packages() {
     fi
     eval "$("$brew_bin" shellenv)"
 
-    if ! command -v watchman >/dev/null; then
+    if command -v watchman >/dev/null; then return; fi
+    if [ "$(brew --prefix)" != /opt/homebrew ]; then
+        # Homebrew has no prebuilt packages for Intel, and compiling Watchman there takes hours.
+        echo "Skipping Watchman, which is optional, because Homebrew would compile it from source on this Mac."
+    else
         brew install watchman || echo "Watchman did not install. It is optional, so the setup continues."
     fi
 }
@@ -239,7 +243,8 @@ adb_works || fail "adb check failed."
 if ! emulator_works; then
     [ "$os" = "linux" ] || fail "Emulator check failed."
     # Phones still work, so missing desktop libraries should not fail the whole setup.
-    echo "Warning: the emulator does not run, usually because of missing system libraries. A connected phone works without it. To see the reason: $ANDROID_HOME/emulator/emulator -version"
+    echo "Warning: the emulator does not run, usually because of missing system libraries. A connected phone works without it. The reason:"
+    "$ANDROID_HOME/emulator/emulator" -version 2>&1 | tail -n 5 || true
 fi
 
 # The CLI reads this to create an app without a new terminal.
