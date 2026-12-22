@@ -1,0 +1,142 @@
+# Runs the packed CLI for real on clean machines, then builds a new app with what it installed.
+name: Install test
+
+on:
+  push:
+    paths: ['bin/**', 'scripts/**', 'package.json', '.github/workflows/install-test.yml']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The runners ship with JDKs and an Android SDK, which would hide a broken install.
+      - name: Remove preinstalled tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($name in 'JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'ANDROID_NDK', 'ANDROID_NDK_HOME', 'ANDROID_NDK_ROOT', 'ANDROID_NDK_LATEST_HOME') {
+            foreach ($scope in 'Machine', 'User') { [Environment]::SetEnvironmentVariable($name, $null, $scope) }
+            "$name=" >> $env:GITHUB_ENV
+          }
+          Get-ChildItem "$env:ProgramFiles\*\*jdk*17*" -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+          if (Test-Path "$env:LOCALAPPDATA\Android\Sdk") { throw 'The default SDK folder already exists.' }
+
+      - name: Remove preinstalled tools (macOS and Linux)
+        if: runner.os != 'Windows'
+        run: |
+          for name in JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+            echo "$name=" >> "$GITHUB_ENV"
+          done
+          sudo rm -rf /usr/local/lib/android /usr/lib/jvm/*17* /Library/Java/JavaVirtualMachines/*17* "$HOME/Library/Android" "$HOME/Android"
+          if [ "$RUNNER_OS" = macOS ]; then echo "SHELL=/bin/zsh" >> "$GITHUB_ENV"; else echo "SHELL=/bin/bash" >> "$GITHUB_ENV"; fi
+
+      - name: Allow the emulator to use KVM
+        if: runner.os == 'Linux'
+        run: sudo chmod 666 /dev/kvm
+
+      - name: Install the CLI from its npm package
+        run: npm install --global "./$(npm pack --silent)"
+
+      - name: Set up a clean computer
+        timeout-minutes: 30
+        run: react-native-auto
+
+      # Reads the saved variables the way a new terminal does.
+      - name: Open a new terminal (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($name in 'JAVA_HOME', 'ANDROID_HOME') {
+            $value = [Environment]::GetEnvironmentVariable($name, 'User')
+            if (-not $value) { throw "$name was not saved." }
+            "$name=$value" >> $env:GITHUB_ENV
+          }
+          $sdk = [Environment]::GetEnvironmentVariable('ANDROID_HOME', 'User')
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if ($path -notcontains "$sdk\platform-tools") { throw 'platform-tools was not added to Path.' }
+          $path | Where-Object { $_ } >> $env:GITHUB_PATH
+
+      - name: Open a new terminal (macOS and Linux)
+        if: runner.os != 'Windows'
+        run: |
+          env -u JAVA_HOME -u ANDROID_HOME "$SHELL" -ic '
+            [ "$(command -v adb)" = "$ANDROID_HOME/platform-tools/adb" ] || { echo "adb is not on PATH"; exit 1; }
+            printf "JAVA_HOME=%s\nANDROID_HOME=%s\n" "$JAVA_HOME" "$ANDROID_HOME" >> "$GITHUB_ENV"
+            printf "%s\n" "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          '
+
+      - name: Doctor finds no problems
+        run: |
+          react-native-auto doctor | tee doctor.txt || true
+          grep -q 'Virtual device' doctor.txt
+          # Only the Linux runners offer virtualization.
+          if [ "$RUNNER_OS" != Linux ]; then sed -i.bak '/Virtualization for the emulator/d' doctor.txt; fi
+          ! grep -F '[problem]' doctor.txt
+
+      - name: A second run repairs adb and keeps the rest
+        timeout-minutes: 15
+        run: |
+          adb kill-server || true
+          for file in "$ANDROID_HOME"/platform-tools/adb "$ANDROID_HOME"/platform-tools/adb.exe; do
+            if [ -f "$file" ]; then echo broken > "$file"; fi
+          done
+          react-native-auto | tee second.txt
+          grep -q 'Repairing adb' second.txt
+          grep -q 'Emulator my_avd already exists' second.txt
+          [ "$(grep -c 'Already installed' second.txt)" = 2 ]
+          adb --version
+
+      - name: Build a new app
+        if: runner.os != 'Linux'
+        timeout-minutes: 40
+        run: |
+          cd "$RUNNER_TEMP"
+          npx --yes @react-native-community/cli@latest init TestApp
+          cd TestApp/android
+          if [ "$RUNNER_OS" = Windows ]; then gradlew=./gradlew.bat; else gradlew=./gradlew; fi
+          "$gradlew" assembleDebug --no-daemon -PreactNativeArchitectures=x86_64
+          ls -l app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Start the emulator
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          nohup emulator -avd my_avd -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 5; done
+
+      - name: Create an app and start it on the emulator
+        if: runner.os == 'Linux'
+        timeout-minutes: 40
+        run: |
+          cd "$RUNNER_TEMP"
+          react-native-auto TestApp
+          sleep 10
+          adb shell pidof com.testapp
+
+      - name: Show the emulator log
+        if: failure() && runner.os == 'Linux'
+        run: tail -n 60 "$RUNNER_TEMP/emulator.log" || true

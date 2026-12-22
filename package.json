@@ -1,7 +1,26 @@
 {
   "name": "react-native-auto",
-  "version": "0.0.1-beta0.6",
-  "description": "A script to set up React Native environment based on your OS",
+  "version": "1.0.0",
+  "description": "Set up React Native for Android on Windows, macOS or Linux with one command, check it with doctor, and create your app",
+  "keywords": [
+    "react-native",
+    "setup",
+    "environment",
+    "installer",
+    "cli",
+    "android",
+    "android-sdk",
+    "jdk",
+    "emulator",
+    "doctor",
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "files": [
+    "bin",
+    "scripts"
+  ],
   "main": "bin/main.js",
   "bin": {
     "react-native-auto": "bin/main.js"
@@ -15,5 +34,6 @@
     "name": "Aayush Chouhan",
     "email": "aayushchouhan24@gmail.com"
   },
+  "funding": "https://github.com/sponsors/aayushchouhan24",
   "license": "ISC"
 }

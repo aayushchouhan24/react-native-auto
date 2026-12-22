@@ -1,0 +1,2 @@
+# CRLF breaks bash, and npm publish ships files as they are on disk.
+*.sh text eol=lf
